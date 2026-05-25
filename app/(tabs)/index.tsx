@@ -1,98 +1,187 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { Link } from 'expo-router';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
+import { AddHabitInput } from '@/components/add-habit-input';
+import { ChallengeBanner } from '@/components/challenge-banner';
+import { HabitCard } from '@/components/habit-card';
+import { ProgressRing } from '@/components/progress-ring';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+import { Colors } from '@/constants/theme';
+import { useApp } from '@/contexts/app-context';
+import { useHabits } from '@/contexts/habits-context';
+import { useReward } from '@/contexts/reward-context';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { getStreak, getTarget, getTodayCount, isCompletedToday } from '@/lib/habit-utils';
+import type { CreateHabitInput } from '@/types/habit';
 
-export default function HomeScreen() {
+function formatDate(): string {
+  return new Date().toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+}
+
+export default function TodayScreen() {
+  const colorScheme = useColorScheme() ?? 'light';
+  const tint = Colors[colorScheme].tint;
+  const {
+    habits,
+    loading,
+    todayProgress,
+    addHabit,
+    toggleHabit,
+    incrementVolume,
+    decrementVolume,
+    removeHabit,
+  } = useHabits();
+  const { checkChallengeStatus } = useApp();
+  const { triggerReward } = useReward();
+
+  const handleAdd = (input: CreateHabitInput) => {
+    addHabit(input);
+    triggerReward('create', 'Habit added!');
+    checkChallengeStatus();
+  };
+
+  const handleToggle = (id: string) => {
+    const habit = habits.find((h) => h.id === id);
+    const wasDone = habit ? isCompletedToday(habit) : false;
+    toggleHabit(id);
+    if (!wasDone) {
+      const streak = habit ? getStreak(habit) + 1 : 1;
+      triggerReward('log', streak > 1 ? `🔥 ${streak} day streak!` : 'Nice!');
+    }
+    checkChallengeStatus();
+  };
+
+  const handleIncrement = (id: string) => {
+    const habit = habits.find((h) => h.id === id);
+    const count = habit ? getTodayCount(habit) : 0;
+    const target = habit ? getTarget(habit) : 1;
+    incrementVolume(id);
+    triggerReward('log', count + 1 >= target ? 'Goal reached!' : '+1');
+    checkChallengeStatus();
+  };
+
+  const handleDecrement = (id: string) => {
+    decrementVolume(id);
+    checkChallengeStatus();
+  };
+
+  if (loading) {
+    return (
+      <ThemedView style={styles.centered}>
+        <ActivityIndicator size="large" color="#0a7ea4" />
+      </ThemedView>
+    );
+  }
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        style={styles.scrollView}>
+        <View style={styles.headerRow}>
+          <View>
+            <ThemedText type="subtitle" style={styles.date}>
+              {formatDate()}
+            </ThemedText>
+            <ThemedText type="title" style={styles.title}>
+              Today&apos;s habits
+            </ThemedText>
+          </View>
+          <Link href="/settings" asChild>
+            <Pressable
+              style={{
+                ...styles.settingsBtn,
+                backgroundColor: Colors[colorScheme].card,
+                borderColor: Colors[colorScheme].border,
+              }}
+              accessibilityLabel="Settings">
+              <IconSymbol name="gearshape.fill" size={22} color={tint} />
+            </Pressable>
+          </Link>
+        </View>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
+        <ChallengeBanner />
+
+        <ProgressRing progress={todayProgress} label="completed today" />
+
+        {habits.length === 0 ? (
+          <ThemedView style={styles.empty}>
+            <ThemedText style={styles.emptyEmoji}>🌱</ThemedText>
+            <ThemedText type="defaultSemiBold">No habits yet</ThemedText>
+            <ThemedText style={styles.emptyHint}>Add your first habit below</ThemedText>
+          </ThemedView>
+        ) : (
+          <View style={styles.habitList}>
+            {habits.map((habit) => (
+              <HabitCard
+                key={habit.id}
+                habit={habit}
+                onToggle={() => handleToggle(habit.id)}
+                onIncrement={() => handleIncrement(habit.id)}
+                onDecrement={() => handleDecrement(habit.id)}
+                onRemove={() => removeHabit(habit.id)}
+              />
+            ))}
+          </View>
+        )}
+
+        <ThemedText type="defaultSemiBold" style={styles.sectionTitle}>
+          Add a habit
         </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+        <AddHabitInput onAdd={handleAdd} />
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  safe: { flex: 1 },
+  scrollView: { flex: 1, width: '100%' },
+  scroll: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingTop: 0,
+    paddingBottom: 120,
+    alignItems: 'stretch',
+  },
+  habitList: {
+    alignSelf: 'stretch',
+  },
+  centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  headerRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 4,
+  },
+  date: { opacity: 0.6, marginBottom: 4 },
+  title: { marginBottom: 0 },
+  settingsBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
   },
-  stepContainer: {
-    gap: 8,
+  sectionTitle: { marginTop: 24, marginBottom: 4 },
+  empty: {
+    alignItems: 'center',
+    paddingVertical: 32,
+    gap: 6,
+    borderRadius: 16,
     marginBottom: 8,
+    backgroundColor: 'rgba(10, 126, 164, 0.08)',
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  emptyEmoji: { fontSize: 40, lineHeight: 48 },
+  emptyHint: { opacity: 0.55, fontSize: 14 },
 });

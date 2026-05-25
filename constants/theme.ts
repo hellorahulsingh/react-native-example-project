@@ -1,8 +1,3 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
- */
-
 import { Platform } from 'react-native';
 
 const tintColorLight = '#0a7ea4';
@@ -16,6 +11,14 @@ export const Colors = {
     icon: '#687076',
     tabIconDefault: '#687076',
     tabIconSelected: tintColorLight,
+    card: '#f4f7f9',
+    border: '#e8ecef',
+    success: '#22c55e',
+    primary: '#0a7ea4',
+    buttonPrimary: '#0a7ea4',
+    buttonPrimaryText: '#ffffff',
+    buttonDisabled: '#94a3b8',
+    buttonDisabledText: '#ffffff',
   },
   dark: {
     text: '#ECEDEE',
@@ -24,18 +27,37 @@ export const Colors = {
     icon: '#9BA1A6',
     tabIconDefault: '#9BA1A6',
     tabIconSelected: tintColorDark,
+    card: '#1c2226',
+    border: '#2a3438',
+    success: '#22c55e',
+    primary: '#38bdf8',
+    buttonPrimary: '#0284c7',
+    buttonPrimaryText: '#ffffff',
+    buttonDisabled: '#475569',
+    buttonDisabledText: '#e2e8f0',
   },
+};
+
+export const Spacing = {
+  xs: 4,
+  sm: 8,
+  md: 16,
+  lg: 24,
+  xl: 32,
+};
+
+export const Radius = {
+  sm: 8,
+  md: 12,
+  lg: 16,
+  full: 999,
 };
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
     sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: 'ui-monospace',
   },
   default: {
