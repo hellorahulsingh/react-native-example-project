@@ -1,14 +1,15 @@
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { useApp } from '@/contexts/app-context';
+import { useAuth } from '@/contexts/auth-context';
 import { useHabits } from '@/contexts/habits-context';
 import { scheduleHabitReminders } from '@/lib/notifications';
 
 export default function SettingsScreen() {
-  const { notifications, rewards, updateNotifications, updateRewards } = useApp();
+  const { notifications, rewards, updateNotifications, updateRewards, resetAll } = useApp();
+  const { user, signOut } = useAuth();
   const { habits } = useHabits();
 
   const onNotificationsToggle = async (enabled: boolean) => {
@@ -44,7 +45,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
-      <ThemedView style={styles.container}>
+      <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
         <ThemedText type="defaultSemiBold" style={styles.section}>
           Notifications
         </ThemedText>
@@ -98,14 +99,54 @@ export default function SettingsScreen() {
             onValueChange={(v) => updateRewards({ hapticsEnabled: v })}
           />
         </View>
-      </ThemedView>
+
+        <ThemedText type="defaultSemiBold" style={[styles.section, styles.sectionTop]}>
+          Data
+        </ThemedText>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => {
+            Alert.alert(
+              'Reset All Data',
+              'This will clear all habits, settings, and progress. You will see the onboarding screen again after reload.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Reset',
+                  style: 'destructive',
+                  onPress: () => resetAll(),
+                },
+              ],
+            );
+          }}>
+          <View style={styles.resetBtn}>
+            <Text style={styles.resetBtnText}>Reset All Data & Show Onboarding</Text>
+          </View>
+        </TouchableOpacity>
+        <ThemedText style={styles.resetHint}>
+          Clears habits, challenge, and settings. The onboarding flow will appear on next reload.
+        </ThemedText>
+
+        <ThemedText type="defaultSemiBold" style={[styles.section, styles.sectionTop]}>
+          Account
+        </ThemedText>
+        {user && (
+          <ThemedText style={styles.emailLabel}>{user.email}</ThemedText>
+        )}
+        <TouchableOpacity activeOpacity={0.85} onPress={signOut}>
+          <View style={styles.signOutBtn}>
+            <Text style={styles.signOutBtnText}>Sign Out</Text>
+          </View>
+        </TouchableOpacity>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  container: { flex: 1, padding: 20 },
+  container: { flex: 1 },
+  scrollContent: { padding: 20, paddingBottom: 60 },
   section: { marginBottom: 8, marginTop: 8 },
   sectionTop: { marginTop: 24 },
   row: {
@@ -139,5 +180,46 @@ const styles = StyleSheet.create({
   timeValue: {
     minWidth: 72,
     textAlign: 'center',
+  },
+  resetBtn: {
+    marginTop: 12,
+    backgroundColor: '#dc2626',
+    borderColor: '#991b1b',
+    borderWidth: 2,
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 52,
+  },
+  resetBtnText: {
+    color: '#ffffff',
+    fontWeight: '700',
+    fontSize: 16,
+  },
+  resetHint: {
+    marginTop: 8,
+    fontSize: 13,
+    opacity: 0.55,
+  },
+  emailLabel: {
+    fontSize: 14,
+    opacity: 0.6,
+    marginBottom: 12,
+  },
+  signOutBtn: {
+    backgroundColor: '#334155',
+    borderColor: '#1e293b',
+    borderWidth: 2,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 50,
+  },
+  signOutBtnText: {
+    color: '#ffffff',
+    fontWeight: '700',
+    fontSize: 16,
   },
 });

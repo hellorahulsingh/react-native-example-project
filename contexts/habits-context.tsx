@@ -5,9 +5,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { AppState, type AppStateStatus } from 'react-native';
 
 import {
   getStreak,
@@ -16,12 +18,21 @@ import {
   isDayComplete,
   todayKey,
 } from '@/lib/habit-utils';
-import { HABITS_STORAGE_KEY, LEGACY_KEY, parseHabitsJson } from '@/lib/storage-migration';
+import { HABITS_STORAGE_KEY } from '@/lib/storage-migration';
+import {
+  deleteHabitFromSupabase,
+  mergeHabits,
+  pullHabitsFromSupabase,
+  pushHabitsToSupabase,
+} from '@/lib/sync';
 import type { CreateHabitInput, Habit } from '@/types/habit';
+
+import { useAuth } from './auth-context';
 
 type HabitsContextValue = {
   habits: Habit[];
   loading: boolean;
+  syncing: boolean;
   todayProgress: number;
   addHabit: (input: CreateHabitInput) => Habit;
   toggleHabit: (id: string) => void;
@@ -29,6 +40,7 @@ type HabitsContextValue = {
   decrementVolume: (id: string) => void;
   removeHabit: (id: string) => void;
   setHabits: (habits: Habit[]) => void;
+  syncNow: () => Promise<void>;
 };
 
 const HabitsContext = createContext<HabitsContextValue | null>(null);
@@ -42,35 +54,88 @@ function syncCompletedDates(habit: Habit, date: string): string[] {
 }
 
 export function HabitsProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
   const [habits, setHabitsState] = useState<Habit[]>([]);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const initialSyncDone = useRef(false);
+
+  // When no user, reset
+  useEffect(() => {
+    if (!user) {
+      setHabitsState([]);
+      setLoading(true);
+      initialSyncDone.current = false;
+    }
+  }, [user]);
+
+  // Background sync: push to Supabase after writes (debounced)
+  const schedulePush = useCallback(() => {
+    if (!user) return;
+    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+    syncTimeoutRef.current = setTimeout(() => {
+      pushHabitsToSupabase(habits, user.id).catch(() => {});
+    }, 2000);
+  }, [habits, user]);
 
   useEffect(() => {
-    (async () => {
-      try {
-        let raw = await AsyncStorage.getItem(HABITS_STORAGE_KEY);
-        if (!raw) {
-          const legacy = await AsyncStorage.getItem(LEGACY_KEY);
-          if (legacy) {
-            raw = legacy;
-            await AsyncStorage.setItem(HABITS_STORAGE_KEY, legacy);
-          }
-        }
-        if (raw) {
-          setHabitsState(parseHabitsJson(raw));
-        }
-      } catch {
-        setHabitsState([]);
-      } finally {
-        setLoading(false);
+    if (loading || !user || !initialSyncDone.current) return;
+    schedulePush();
+  }, [habits, loading, user, schedulePush]);
+
+  // Pull from Supabase after local data is loaded (setHabits sets loading=false)
+  const pullAndMerge = useCallback(async () => {
+    if (!user) return;
+    setSyncing(true);
+    try {
+      const remote = await pullHabitsFromSupabase(user.id);
+      if (remote && remote.length > 0) {
+        setHabitsState((local) => {
+          const merged = mergeHabits(local, remote);
+          // Cache merged result to per-user local key
+          AsyncStorage.setItem(
+            `${HABITS_STORAGE_KEY}/${user.id}`,
+            JSON.stringify(merged),
+          ).catch(() => {});
+          return merged;
+        });
       }
-    })();
-  }, []);
+    } finally {
+      setSyncing(false);
+      initialSyncDone.current = true;
+    }
+  }, [user]);
 
   useEffect(() => {
-    if (loading) return;
-    AsyncStorage.setItem(HABITS_STORAGE_KEY, JSON.stringify(habits)).catch(() => {});
-  }, [habits, loading]);
+    if (!loading && user && !initialSyncDone.current) {
+      pullAndMerge();
+    }
+  }, [loading, user, pullAndMerge]);
+
+  // Re-pull on app resume
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state: AppStateStatus) => {
+      if (state === 'active' && user && initialSyncDone.current) {
+        pullAndMerge();
+      }
+    });
+    return () => sub.remove();
+  }, [user, pullAndMerge]);
+
+  const syncNow = useCallback(async () => {
+    if (!user) return;
+    setSyncing(true);
+    try {
+      await pushHabitsToSupabase(habits, user.id);
+      const remote = await pullHabitsFromSupabase(user.id);
+      if (remote) {
+        setHabitsState(mergeHabits(habits, remote));
+      }
+    } finally {
+      setSyncing(false);
+    }
+  }, [habits, user]);
 
   const todayProgress = useMemo(() => {
     if (habits.length === 0) return 0;
@@ -80,6 +145,7 @@ export function HabitsProvider({ children }: { children: ReactNode }) {
 
   const setHabits = useCallback((next: Habit[]) => {
     setHabitsState(next);
+    setLoading(false);
   }, []);
 
   const addHabit = useCallback((input: CreateHabitInput) => {
@@ -160,14 +226,21 @@ export function HabitsProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const removeHabit = useCallback((id: string) => {
-    setHabitsState((prev) => prev.filter((h) => h.id !== id));
-  }, []);
+  const removeHabit = useCallback(
+    (id: string) => {
+      setHabitsState((prev) => prev.filter((h) => h.id !== id));
+      if (user) {
+        deleteHabitFromSupabase(id, user.id).catch(() => {});
+      }
+    },
+    [user],
+  );
 
   const value = useMemo(
     () => ({
       habits,
       loading,
+      syncing,
       todayProgress,
       addHabit,
       toggleHabit,
@@ -175,10 +248,12 @@ export function HabitsProvider({ children }: { children: ReactNode }) {
       decrementVolume,
       removeHabit,
       setHabits,
+      syncNow,
     }),
     [
       habits,
       loading,
+      syncing,
       todayProgress,
       addHabit,
       toggleHabit,
@@ -186,6 +261,7 @@ export function HabitsProvider({ children }: { children: ReactNode }) {
       decrementVolume,
       removeHabit,
       setHabits,
+      syncNow,
     ],
   );
 

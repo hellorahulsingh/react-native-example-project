@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -96,32 +96,27 @@ export function HabitCard({ habit, onToggle, onIncrement, onDecrement, onRemove 
 
       {isVolume && (
         <View style={[styles.volumeRow, { borderTopColor: colors.border }]}>
-          <Pressable
+          <TouchableOpacity
+            activeOpacity={0.7}
             onPress={onDecrement}
-            style={({ pressed }) => [
-              styles.volBtn,
-              { borderColor: colors.border },
-              pressed && styles.pressed,
-            ]}
             accessibilityLabel={`Decrease ${habit.name}`}>
-            <ThemedText style={[styles.volBtnText, { color: colors.primary }]}>−</ThemedText>
-          </Pressable>
+            <View style={[styles.volBtn, { borderColor: colors.border }]}>
+              <Text style={[styles.volBtnText, { color: colors.primary }]}>−</Text>
+            </View>
+          </TouchableOpacity>
           <View style={[styles.pill, done && styles.pillDone]}>
             <ThemedText type="defaultSemiBold" style={[styles.pillText, done && styles.pillTextDone]}>
               {count}/{target}
             </ThemedText>
           </View>
-          <Pressable
+          <TouchableOpacity
+            activeOpacity={0.7}
             onPress={onIncrement}
-            style={({ pressed }) => [
-              styles.volBtn,
-              styles.volBtnPlus,
-              { backgroundColor: colors.primary },
-              pressed && styles.pressed,
-            ]}
             accessibilityLabel={`Increase ${habit.name}`}>
-            <ThemedText style={styles.volBtnTextPlus}>+</ThemedText>
-          </Pressable>
+            <View style={[styles.volBtn, styles.volBtnPlus, { backgroundColor: colors.primary }]}>
+              <Text style={styles.volBtnTextPlus}>+</Text>
+            </View>
+          </TouchableOpacity>
         </View>
       )}
     </ThemedView>
@@ -217,12 +212,13 @@ const styles = StyleSheet.create({
   },
   volBtn: {
     flex: 1,
-    height: 34,
+    height: 38,
     borderRadius: 10,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 6,
+    minWidth: 60,
   },
   volBtnPlus: {
     borderWidth: 0,
@@ -230,13 +226,13 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   volBtnText: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 20,
+    fontWeight: '700',
   },
   volBtnTextPlus: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: '600',
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '700',
   },
   pill: {
     flex: 1.2,

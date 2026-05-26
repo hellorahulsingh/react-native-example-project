@@ -60,3 +60,10 @@ Imlement everything mentioned in plan document and cover all the phase one by on
 ```
 Excellent job. This looks fantastic. The first thing I want to change is I need some sort of testing view for a developer so that I can modify .....
 ```
+
+
+
+
+```
+I'd like to add a database to this project. In addition to a database, I also want local caching so the user has very immediate and snappy experience when they use the app. We're going to be using Superbase as our app. And in addition, we're going to need to set up user authentication so that you know which user is accessing which data. Help me through this process.
+```

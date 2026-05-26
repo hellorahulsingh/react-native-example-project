@@ -14,7 +14,8 @@ import { useApp } from '@/contexts/app-context';
 import { useHabits } from '@/contexts/habits-context';
 import { useReward } from '@/contexts/reward-context';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { getStreak, getTarget, getTodayCount, isCompletedToday } from '@/lib/habit-utils';
+import { notifyHabitComplete } from '@/lib/edge-functions';
+import { getStreak, getTarget, getTodayCount, getTotalCompletions, isCompletedToday } from '@/lib/habit-utils';
 import type { CreateHabitInput } from '@/types/habit';
 
 function formatDate(): string {
@@ -51,9 +52,24 @@ export default function TodayScreen() {
     const habit = habits.find((h) => h.id === id);
     const wasDone = habit ? isCompletedToday(habit) : false;
     toggleHabit(id);
-    if (!wasDone) {
-      const streak = habit ? getStreak(habit) + 1 : 1;
+    if (!wasDone && habit) {
+      const streak = getStreak(habit) + 1;
+      const totalCompletions = getTotalCompletions(habit) + 1;
       triggerReward('log', streak > 1 ? `🔥 ${streak} day streak!` : 'Nice!');
+
+      // Fire edge function in background
+      notifyHabitComplete({
+        habit_id: habit.id,
+        habit_name: habit.name,
+        emoji: habit.emoji,
+        streak,
+        total_completions: totalCompletions,
+        completed_at: new Date().toISOString(),
+      }).then((res) => {
+        if (res?.achievement) {
+          triggerReward('challenge_complete', res.achievement);
+        }
+      });
     }
     checkChallengeStatus();
   };
@@ -63,7 +79,26 @@ export default function TodayScreen() {
     const count = habit ? getTodayCount(habit) : 0;
     const target = habit ? getTarget(habit) : 1;
     incrementVolume(id);
-    triggerReward('log', count + 1 >= target ? 'Goal reached!' : '+1');
+    const newCount = count + 1;
+    triggerReward('log', newCount >= target ? 'Goal reached!' : '+1');
+
+    // Fire edge function when volume target is reached
+    if (habit && newCount >= target && count < target) {
+      const streak = getStreak(habit) + 1;
+      const totalCompletions = getTotalCompletions(habit) + 1;
+      notifyHabitComplete({
+        habit_id: habit.id,
+        habit_name: habit.name,
+        emoji: habit.emoji,
+        streak,
+        total_completions: totalCompletions,
+        completed_at: new Date().toISOString(),
+      }).then((res) => {
+        if (res?.achievement) {
+          triggerReward('challenge_complete', res.achievement);
+        }
+      });
+    }
     checkChallengeStatus();
   };
 
@@ -134,9 +169,6 @@ export default function TodayScreen() {
           </View>
         )}
 
-        <ThemedText type="defaultSemiBold" style={styles.sectionTitle}>
-          Add a habit
-        </ThemedText>
         <AddHabitInput onAdd={handleAdd} />
       </ScrollView>
     </SafeAreaView>
@@ -163,7 +195,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: 4,
   },
-  date: { opacity: 0.6, marginBottom: 4 },
+  date: { opacity: 0.6, marginBottom: 10 },
   title: { marginBottom: 0 },
   settingsBtn: {
     width: 44,
